@@ -765,10 +765,10 @@ export function createMatch(deckIds: string[], seed = 0x4a17c3, aiDeckIds: strin
   return state;
 }
 
-export function finishMulligan(input: MatchState, selectedHandIndexes: number[]): MatchState {
+export function finishMulliganForSeat(input: MatchState, seat: PlayerId, selectedHandIndexes: number[]): MatchState {
   const state = cloneState(input);
-  if (state.phase !== 'mulligan' || state.mulliganFinished[0]) return state;
-  const player = state.players[0];
+  if (state.phase !== 'mulligan' || state.mulliganFinished[seat]) return state;
+  const player = state.players[seat];
   const indices = [...new Set(selectedHandIndexes)].filter((i) => Number.isInteger(i) && i >= 0 && i < player.hand.length).sort((a, b) => b - a);
   const replacements: string[] = [];
   for (const index of indices) {
@@ -778,12 +778,18 @@ export function finishMulligan(input: MatchState, selectedHandIndexes: number[])
     if (replacement) replacements.push(replacement);
   }
   player.deck = shuffle(player.deck, state);
-  for (const cardId of replacements) addToHand(state, 0, cardId);
-  state.mulliganFinished[0] = true;
-  state.mulliganFinished[1] = true; // The basic AI keeps its legal opening hand.
-  pushLog(state, '멀리건 완료.');
-  beginTurn(state, state.firstPlayer, true);
-  if (state.active === 1) return chooseResource(state, aiResourceMode(state));
+  for (const cardId of replacements) addToHand(state, seat, cardId);
+  state.mulliganFinished[seat] = true;
+  pushLog(state, `${playerName(seat)} 멀리건 완료.`);
+  if (state.mulliganFinished[0] && state.mulliganFinished[1]) beginTurn(state, state.firstPlayer, true);
+  return state;
+}
+
+export function finishMulligan(input: MatchState, selectedHandIndexes: number[]): MatchState {
+  if (input.phase !== 'mulligan' || input.mulliganFinished[0]) return cloneState(input);
+  let state = finishMulliganForSeat(input, 0, selectedHandIndexes);
+  state = finishMulliganForSeat(state, 1, []); // The basic AI keeps its legal opening hand.
+  if (state.active === 1 && state.phase === 'resource') return chooseResource(state, aiResourceMode(state));
   return state;
 }
 
@@ -1005,7 +1011,7 @@ function cleanupTurn(state: MatchState, owner: PlayerId): void {
   player.nextSpellDiscount = 0;
 }
 
-export function endTurn(input: MatchState): MatchState {
+function endTurnInternal(input: MatchState, automateAi: boolean): MatchState {
   const state = cloneState(input);
   if (state.phase !== 'play' || state.winner !== null) return state;
   const ending = state.active;
@@ -1013,9 +1019,14 @@ export function endTurn(input: MatchState): MatchState {
   if (state.winner !== null) return state;
   const next = other(ending);
   beginTurn(state, next, false);
-  if (next === 1) return chooseResource(state, aiResourceMode(state));
+  if (automateAi && next === 1) return chooseResource(state, aiResourceMode(state));
   return state;
 }
+
+export function endTurn(input: MatchState): MatchState { return endTurnInternal(input, true); }
+
+/** PvP server transition: begins the other player's resource phase without AI automation. */
+export function endTurnForPvP(input: MatchState): MatchState { return endTurnInternal(input, false); }
 
 function aiResourceMode(state: MatchState): ResourceMode {
   const p = state.players[1];

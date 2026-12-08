@@ -163,3 +163,172 @@ body{font-size:15px;line-height:1.6}
   .battle-midline{height:13px;min-height:13px}.battle-bottom{height:216px;flex-basis:216px}
   .hand-row{height:151px}.hand-row .card-small{height:145px}
 }
+
+
+/* Visual clarity and friendly-duel lobby */
+.page-content{width:min(1320px,100%);padding:44px 48px 30px}
+.content-page{display:grid;gap:22px}
+.content-page>.page-heading{margin-bottom:0}
+.home-page{gap:24px}
+.home-hero{min-height:410px;padding:48px 54px}
+.hero-text{max-width:57%}
+.hero-text h1{font-size:clamp(40px,3.7vw,56px);line-height:1.18;margin:20px 0 15px}
+.hero-text p{font-size:16px;line-height:1.85;max-width:570px}
+.hero-actions{gap:12px;margin-top:28px}
+.hero-art{right:0;top:0;bottom:0;width:59%;display:block;overflow:hidden;opacity:.95}
+.hero-illustration{width:100%;height:100%;object-fit:cover;object-position:center;mask-image:linear-gradient(90deg,transparent 0%,rgba(0,0,0,.45) 19%,#000 48%)}
+.home-hero:before{background:linear-gradient(90deg,rgba(15,19,27,.03) 20%,rgba(15,19,27,.08) 52%,rgba(15,19,27,.32)),repeating-linear-gradient(127deg,transparent 0 40px,rgba(233,216,174,.018) 41px 42px)}
+.home-guide{padding:28px 30px 30px}
+.home-guide-grid{gap:15px}
+.home-guide-item{min-height:100px;padding:16px}
+.home-guide-item small{font-size:13px;line-height:1.6}
+.home-lower{gap:22px}
+.battle-card,.daily-card{padding:28px 30px}
+.deck-preview{gap:7px}
+.preview-chip{max-width:130px;padding:6px 9px;font-size:10px}
+.feature-row{gap:16px}
+.feature-tile{height:82px;padding:0 20px}
+.deck-editor-grid,.shop-layout,.mission-columns{gap:22px}
+.filter-bar{gap:11px;padding:13px}
+
+.friend-page{gap:22px}
+.friend-hero{min-height:345px;padding:38px 40px;display:flex;align-items:center;gap:24px;position:relative;overflow:hidden;border-color:rgba(217,182,111,.19)}
+.friend-hero:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(16,21,30,.97) 0%,rgba(16,21,30,.9) 42%,rgba(16,21,30,.2) 100%);pointer-events:none}
+.friend-hero-image{position:absolute;inset:0 0 0 auto;width:72%;height:100%;object-fit:cover;object-position:center 54%;opacity:.86;mask-image:linear-gradient(90deg,transparent 0%,#000 31%)}
+.friend-hero-copy{position:relative;z-index:1;max-width:560px;flex:1}
+.friend-hero-copy h1{font-size:clamp(34px,3.4vw,48px);line-height:1.22;letter-spacing:-.06em;margin:16px 0 13px}
+.friend-hero-copy h1 em{font-style:normal;color:#e3c47f}
+.friend-hero-copy p{max-width:520px;color:#b0b7c1;font-size:15px;line-height:1.85;margin:0}
+.friend-room-card{position:relative;z-index:2;width:min(330px,38%);flex:0 0 min(330px,38%);padding:22px;border:1px solid rgba(234,210,151,.24);border-radius:16px;background:rgba(16,21,30,.9);backdrop-filter:blur(12px);box-shadow:0 18px 50px rgba(0,0,0,.28)}
+.friend-room-card>small{display:block;margin-top:18px;color:#9da6b2;font-size:12px}
+.friend-room-code{display:block;margin:7px 0 15px;color:#f0d493;font:700 31px 'DM Mono',monospace;letter-spacing:.13em}
+.friend-room-actions{display:flex;gap:8px;flex-wrap:wrap}
+.friend-room-card>p{color:#a4adba;font-size:12px;line-height:1.6;margin:13px 0 0}
+.friend-actions-grid{display:grid;grid-template-columns:1fr 1fr;gap:22px}
+.friend-action-card{min-height:280px;position:relative;padding:28px 30px;overflow:hidden}
+.friend-step-number{position:absolute;right:22px;top:18px;color:rgba(217,182,111,.14);font:800 50px 'DM Mono',monospace;line-height:1}
+.friend-action-card h2{font-size:24px;letter-spacing:-.045em;margin:9px 0}
+.friend-action-card>p{max-width:490px;color:#a5aebb;font-size:14px;line-height:1.8;margin:0 0 20px}
+.friend-selected-deck{display:flex;align-items:center;gap:11px;padding:13px 14px;margin:16px 0;border:1px solid rgba(255,255,255,.08);border-radius:12px;background:rgba(255,255,255,.025);color:#d4bd7d}
+.friend-selected-deck>span{display:grid;gap:3px;min-width:0;flex:1}
+.friend-selected-deck b{font-size:13px;color:#e9e4d8}
+.friend-selected-deck small{font-size:11px;color:#929cab}
+.friend-selected-deck .text-link{font-size:11px}
+.friend-action-button{min-height:48px;font-size:14px}
+.friend-code-label{display:block;margin:10px 0 8px;color:#d6c697;font-size:12px;font-weight:750}
+.friend-join-form{display:flex;gap:9px;align-items:center}
+.friend-join-form input{height:48px;min-width:0;flex:1;padding:0 14px;border:1px solid rgba(255,255,255,.13);border-radius:10px;background:rgba(0,0,0,.22);color:#f1e7d0;font:600 16px 'DM Mono',monospace;letter-spacing:.12em;text-transform:uppercase}
+.friend-join-form input::placeholder{color:#5f6875;font-size:13px}
+.friend-join-form .button{height:48px;white-space:nowrap}
+.friend-info-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px;padding:18px 20px;border:1px solid rgba(255,255,255,.06);border-radius:15px;background:rgba(255,255,255,.018)}
+.friend-info-row>div{display:flex;align-items:center;gap:11px;color:#cfb675}
+.friend-info-row>div>span{display:grid;gap:3px}
+.friend-info-row b{font-size:13px;color:#e5e0d5}
+.friend-info-row small{font-size:11px;color:#929cab}
+.battle-waiting-banner{width:min(1200px,calc(100% - 48px));min-height:42px;margin:5px auto 2px;padding:8px 14px;display:flex;align-items:center;gap:9px;border:1px solid rgba(217,182,111,.16);border-radius:10px;background:rgba(217,182,111,.045);color:#d7c28a;position:relative;z-index:2}
+.battle-waiting-banner .live-dot{flex:0 0 6px}
+.battle-waiting-banner b{font-size:12px}
+.battle-waiting-banner small{margin-left:auto;color:#949dac;font-size:10px}
+.status-offline{color:#dfaa95;border-color:rgba(224,130,117,.24)}
+.status-offline>span{background:#cb8572;box-shadow:0 0 8px rgba(203,133,114,.5)}
+
+/* More breathing room on the board without hiding the hand. */
+.battle-layout{height:auto;min-height:100svh}
+.battle-quick-guide{min-height:62px;margin-top:9px;margin-bottom:5px;padding:10px 17px}
+.battle-quick-guide b{font-size:13px}
+.battle-quick-guide small{font-size:11px;line-height:1.45}
+.battle-table{min-height:490px;gap:7px;padding-top:8px;padding-bottom:8px;overflow:visible}
+.player-strip{height:49px;min-height:49px}
+.lane{gap:13px}
+.lane-label{width:98px;flex-basis:98px}
+.board-slots{gap:12px}
+.board-slot{height:91px}
+.lane-front .board-slot{height:101px}
+.lane-back .board-slot{height:84px}
+.battle-midline{height:20px;min-height:20px}
+.battle-bottom{height:244px;flex-basis:244px;padding-top:10px;padding-bottom:12px}
+.hand-row{height:173px;gap:10px}
+.hand-row .card-small{width:124px;height:166px;flex-basis:124px}
+.hand-row .card-small .card-rules{font-size:8px;line-height:1.4}
+.battle-footer{height:24px}
+.footer-notes{font-size:10px}
+
+@media(max-width:1120px){
+ .page-content{padding:36px 28px 26px}
+ .friend-hero{padding:30px}
+ .friend-hero-copy{max-width:50%}
+ .friend-hero-copy p{font-size:14px}
+ .friend-room-card{width:36%;flex-basis:36%;padding:18px}
+ .battle-table{min-height:470px}
+}
+@media(max-width:820px){
+ .page-content{padding:28px 22px 22px}
+ .hero-text{max-width:62%}
+ .hero-art{width:48%;opacity:.82}
+ .home-guide-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .friend-hero{min-height:320px;padding:26px;align-items:flex-start}
+ .friend-hero-copy{max-width:58%}
+ .friend-hero-copy h1{font-size:34px}
+ .friend-hero-image{width:70%;opacity:.65}
+ .friend-room-card{width:38%;flex-basis:38%;padding:15px}
+ .friend-room-code{font-size:25px}
+ .friend-actions-grid{gap:14px}
+ .friend-action-card{padding:23px}
+ .friend-info-row{gap:8px;padding:14px}
+ .friend-info-row small{font-size:10px}
+ .battle-table{min-height:465px}
+ .battle-waiting-banner{width:calc(100% - 30px)}
+}
+@media(max-width:600px){
+ .page-content{padding:21px 13px 16px}
+ .content-page{gap:17px}
+ .home-page{gap:17px}
+ .home-hero{min-height:385px;padding:26px 20px}
+ .hero-text{max-width:100%}
+ .hero-text h1{font-size:34px}
+ .hero-text p{max-width:330px;font-size:12px;line-height:1.75}
+ .hero-actions{flex-wrap:wrap;margin-top:19px}
+ .hero-art{width:55%;height:170px;top:auto;bottom:0;right:-3%;opacity:.38}
+ .hero-illustration{mask-image:linear-gradient(90deg,transparent 0%,rgba(0,0,0,.4) 14%,#000 42%)}
+ .home-guide{padding:19px 16px}
+ .home-guide-grid{grid-template-columns:1fr 1fr;gap:8px}
+ .home-guide-item{min-height:112px;padding:11px}
+ .home-guide-item small{font-size:10px}
+ .friend-hero{min-height:0;padding:23px 19px 24px;display:flex;flex-direction:column;gap:17px}
+ .friend-hero:after{background:linear-gradient(180deg,rgba(16,21,30,.88) 0%,rgba(16,21,30,.95) 72%)}
+ .friend-hero-image{width:100%;height:100%;object-position:center;opacity:.45;mask-image:linear-gradient(180deg,transparent 0%,#000 18%,#000 100%)}
+ .friend-hero-copy{max-width:100%}
+ .friend-hero-copy h1{font-size:30px;margin:11px 0 8px}
+ .friend-hero-copy p{font-size:12px;line-height:1.7}
+ .friend-room-card{width:100%;flex-basis:auto;padding:17px}
+ .friend-room-code{font-size:27px}
+ .friend-actions-grid{grid-template-columns:1fr;gap:12px}
+ .friend-action-card{min-height:0;padding:22px 19px}
+ .friend-action-card h2{font-size:20px}
+ .friend-action-card>p{font-size:12px}
+ .friend-selected-deck{padding:11px}
+ .friend-join-form{align-items:stretch}
+ .friend-join-form input{height:44px;font-size:14px}
+ .friend-join-form .button{height:44px;padding:0 11px;font-size:11px}
+ .friend-info-row{grid-template-columns:1fr;padding:13px 15px;gap:12px}
+ .friend-info-row b{font-size:12px}
+ .friend-info-row small{font-size:10px}
+ .battle-layout{min-height:100svh}
+ .battle-quick-guide{min-height:66px;width:calc(100% - 12px);margin:5px auto;padding:7px 9px}
+ .battle-quick-guide b{font-size:10px}
+ .battle-quick-guide small{font-size:8px}
+ .battle-table{min-height:410px;gap:4px;padding:5px}
+ .player-strip{height:38px;min-height:38px}
+ .lane-label{width:38px;flex-basis:38px}
+ .board-slots{gap:4px}
+ .board-slot{height:65px}
+ .lane-front .board-slot{height:72px}
+ .lane-back .board-slot{height:62px}
+ .battle-bottom{height:220px;flex-basis:220px;padding:6px 5px 8px}
+ .hand-row{height:163px;gap:6px}
+ .hand-row .card-small{width:96px;height:145px;flex-basis:96px}
+ .hand-row .card-small .card-rules{font-size:6.5px}
+ .battle-waiting-banner{width:calc(100% - 12px);padding:7px 9px;gap:6px}
+ .battle-waiting-banner b{font-size:9px}
+ .battle-waiting-banner small{font-size:7px}
+}

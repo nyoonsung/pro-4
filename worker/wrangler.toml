@@ -1,0 +1,11 @@
+name = "pro-4-friend-server"
+main = "worker/index.ts"
+compatibility_date = "2026-12-08"
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "FriendRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["FriendRoom"]

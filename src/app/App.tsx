@@ -20,6 +20,9 @@ import {
 
 type View = 'home' | 'battle' | 'collection' | 'deck' | 'shop' | 'missions' | 'settings' | 'tutorial' | 'friend';
 type Notice = { title: string; body?: string; tone?: 'good' | 'warn' | 'bad' };
+type FriendRoom = { roomCode: string; token: string };
+type FriendAction = { type: string; [key: string]: unknown };
+const FRIEND_SERVER_BASE = 'https://pro-4-friend-server.nyoonsung0412.workers.dev';
 const allCards = cards as CardDef[];
 const rarityOrder: Record<string, number> = { legendary: 0, epic: 1, rare: 2, common: 3 };
 const navItems: { id: View; label: string; icon: typeof Swords }[] = [
@@ -120,6 +123,16 @@ function App() {
   const [timerLive, setTimerLive] = useState(false);
   const [selectedDeckId, setSelectedDeckId] = useState<string | null>(null);
   const [tutorialStep, setTutorialStep] = useState(0);
+  const [friendCode, setFriendCode] = useState('');
+  const [friendRoom, setFriendRoom] = useState<FriendRoom | null>(() => {
+    try { const raw = sessionStorage.getItem('project4.friendRoom'); return raw ? JSON.parse(raw) as FriendRoom : null; } catch { return null; }
+  });
+  const [friendStatus, setFriendStatus] = useState<'idle' | 'connecting' | 'waiting' | 'playing' | 'reconnecting' | 'error'>('idle');
+  const [friendOpponentName, setFriendOpponentName] = useState('');
+  const friendRoomRef = useRef<FriendRoom | null>(friendRoom);
+  const friendSocketRef = useRef<WebSocket | null>(null);
+  const friendRevisionRef = useRef(0);
+  const friendReconnectRef = useRef<number | undefined>(undefined);
   const aiRanFor = useRef('');
   const battleStartedAt = useRef(0);
   const toastTimer = useRef<number | undefined>(undefined);
@@ -136,9 +149,100 @@ function App() {
     toastTimer.current = window.setTimeout(() => setNotice(null), 3200);
   };
 
+  const connectFriendRoom = (room: FriendRoom) => {
+    friendRoomRef.current = room;
+    setFriendRoom(room);
+    try { sessionStorage.setItem('project4.friendRoom', JSON.stringify(room)); } catch { /* session storage is optional */ }
+    window.clearTimeout(friendReconnectRef.current);
+    if (friendSocketRef.current) {
+      friendSocketRef.current.onclose = null;
+      friendSocketRef.current.close();
+    }
+    setFriendStatus('connecting');
+    const socket = new WebSocket(`${FRIEND_SERVER_BASE.replace(/^https:/, 'wss:')}/api/friend/rooms/${room.roomCode}/ws`);
+    friendSocketRef.current = socket;
+    socket.onopen = () => socket.send(JSON.stringify({ type: 'auth', token: room.token }));
+    socket.onmessage = (event) => {
+      let message: Record<string, unknown>;
+      try { message = JSON.parse(String(event.data)) as Record<string, unknown>; } catch { return; }
+      if (message.type === 'room.state') {
+        const names = Array.isArray(message.players) ? message.players as (string | null)[] : [];
+        const seat = Number(message.seat) || 0;
+        setFriendOpponentName(String(message.opponentName || names[1 - seat] || ''));
+        setFriendStatus(message.status === 'playing' ? 'playing' : 'waiting');
+      } else if (message.type === 'match.state' && message.match) {
+        friendRevisionRef.current = Number(message.revision) || 0;
+        setFriendOpponentName(String(message.opponentName || '친구'));
+        setFriendStatus('playing');
+        updateMatch(message.match as MatchState);
+        setView('battle');
+      } else if (message.type === 'action.rejected') {
+        friendRevisionRef.current = Number(message.revision) || friendRevisionRef.current;
+        toast('행동을 처리하지 못했어', String(message.reason || '상태를 다시 확인해.'), 'warn');
+      } else if (message.type === 'error') {
+        toast('친선전 연결 오류', String(message.message || '방에 다시 연결해줘.'), 'bad');
+      }
+    };
+    socket.onclose = () => {
+      if (friendRoomRef.current?.roomCode !== room.roomCode) return;
+      setFriendStatus('reconnecting');
+      friendReconnectRef.current = window.setTimeout(() => {
+        if (friendRoomRef.current?.roomCode === room.roomCode) connectFriendRoom(room);
+      }, 1800);
+    };
+    socket.onerror = () => setFriendStatus('reconnecting');
+  };
+
+  const disconnectFriendRoom = () => {
+    friendRoomRef.current = null;
+    window.clearTimeout(friendReconnectRef.current);
+    if (friendSocketRef.current) { friendSocketRef.current.onclose = null; friendSocketRef.current.close(); }
+    friendSocketRef.current = null;
+    setFriendRoom(null); setFriendStatus('idle'); setFriendOpponentName(''); setMatch(null);
+    try { sessionStorage.removeItem('project4.friendRoom'); } catch { /* session storage is optional */ }
+  };
+
+  const createFriendRoom = async () => {
+    const deck = getActiveDeck(profile);
+    if (!deck || deck.cardIds.length !== 30) { toast('덱을 확인해줘', '친선전 덱은 카드 30장이 필요해.', 'warn'); setView('deck'); return; }
+    try {
+      const response = await fetch(`${FRIEND_SERVER_BASE}/api/friend/rooms`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ displayName: profile.playerName, deckIds: deck.cardIds }) });
+      const payload = await response.json() as { roomCode?: string; token?: string; error?: string };
+      if (!response.ok || !payload.roomCode || !payload.token) throw new Error(payload.error || '방을 만들지 못했어.');
+      const room = { roomCode: payload.roomCode, token: payload.token };
+      setFriendCode(room.roomCode); setView('friend'); connectFriendRoom(room);
+    } catch (error) { toast('방 생성 실패', error instanceof Error ? error.message : '잠시 후 다시 시도해줘.', 'bad'); }
+  };
+
+  const joinFriendRoom = async () => {
+    const code = friendCode.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+    const deck = getActiveDeck(profile);
+    if (!code) { toast('초대 코드를 입력해줘', undefined, 'warn'); return; }
+    if (!deck || deck.cardIds.length !== 30) { toast('덱을 확인해줘', '친선전 덱은 카드 30장이 필요해.', 'warn'); setView('deck'); return; }
+    try {
+      const response = await fetch(`${FRIEND_SERVER_BASE}/api/friend/rooms/${code}/join`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ displayName: profile.playerName, deckIds: deck.cardIds }) });
+      const payload = await response.json() as { roomCode?: string; token?: string; error?: string };
+      if (!response.ok || !payload.roomCode || !payload.token) throw new Error(payload.error || '방에 들어가지 못했어.');
+      const room = { roomCode: payload.roomCode, token: payload.token };
+      setFriendCode(room.roomCode); setView('friend'); connectFriendRoom(room);
+    } catch (error) { toast('참여 실패', error instanceof Error ? error.message : '코드와 방 상태를 확인해줘.', 'bad'); }
+  };
+
+  const copyFriendCode = async () => {
+    if (!friendRoomRef.current) return;
+    try { await navigator.clipboard.writeText(friendRoomRef.current.roomCode); toast('초대 코드를 복사했어', '친구에게 코드를 보내면 돼.'); }
+    catch { toast('초대 코드', friendRoomRef.current.roomCode); }
+  };
+
+  useEffect(() => {
+    if (friendRoom && !friendSocketRef.current) connectFriendRoom(friendRoom);
+    return () => window.clearTimeout(friendReconnectRef.current);
+  }, []);
+
   const beginMatch = () => {
     const deck = getActiveDeck(profile);
     if (!deck || deck.cardIds.length !== 30) { toast('덱을 확인해줘', '대전하려면 덱이 정확히 30장이어야 해.', 'warn'); setView('deck'); return; }
+    if (friendRoomRef.current) disconnectFriendRoom();
     const seed = (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0;
     const state = createMatch(deck.cardIds, seed);
     setMatch(state); setView('battle'); setSelectedHandId(null); setSelectedUnitId(null); setSpellTargetId(null); setPendingMinionPlay(null); setMulligan([]); setTimer(75); setTimerLive(false);
@@ -152,8 +256,17 @@ function App() {
     else setTimerLive(false);
   };
 
+  const sendFriendAction = (action: FriendAction): boolean => {
+    if (!friendRoomRef.current) return false;
+    const socket = friendSocketRef.current;
+    if (!socket || socket.readyState !== WebSocket.OPEN) { toast('서버에 다시 연결하는 중이야', '연결이 돌아오면 다시 눌러줘.', 'warn'); return false; }
+    const requestId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+    socket.send(JSON.stringify({ ...action, requestId, revision: friendRevisionRef.current }));
+    return true;
+  };
+
   useEffect(() => {
-    if (!match || match.phase === 'over' || match.active !== 1) return;
+    if (friendRoomRef.current || !match || match.phase === 'over' || match.active !== 1) return;
     const key = `${match.turnNumber}:${match.active}:${match.phase}`;
     if (aiRanFor.current === key) return;
     aiRanFor.current = key;
@@ -170,11 +283,13 @@ function App() {
     return () => window.clearInterval(id);
   }, [timerLive, match?.turnNumber, match?.phase, match?.active]);
   useEffect(() => {
-    if (timer === 0 && match?.phase === 'play' && match.active === 0) updateMatch(endTurn(match));
+    if (timer !== 0 || match?.phase !== 'play' || match.active !== 0) return;
+    if (friendRoomRef.current) sendFriendAction({ type: 'endTurn' });
+    else updateMatch(endTurn(match));
   }, [timer]);
 
   useEffect(() => {
-    if (!match || match.phase !== 'over' || !match.winner) return;
+    if (friendRoomRef.current || !match || match.phase !== 'over' || !match.winner) return;
     const won = match.winner === 'win';
     const elapsed = Date.now() - battleStartedAt.current;
     const reward = Math.floor(match.turnNumber / 2) >= 2 ? (won ? 15 : 10) : 0;
@@ -199,6 +314,10 @@ function App() {
 
   const handleMulligan = () => {
     if (!match) return;
+    if (friendRoomRef.current) {
+      if (sendFriendAction({ type: 'mulligan', selectedIndexes: mulligan })) setMulligan([]);
+      return;
+    }
     const next = finishMulligan(match, mulligan);
     setMulligan([]);
     updateMatch(next);
@@ -241,6 +360,10 @@ function App() {
     setSelectedHandId(instanceId); setSelectedUnitId(null); setSpellTargetId(null);
     if (def.type === 'spell' && !spellFriendlyIds.has(def.id) && !movementSpellIds.has(def.id) && !spellEnemyIds.has(def.id)) {
       if (!def.rulesText.includes('대상') && !def.rulesText.includes('하나')) {
+        if (friendRoomRef.current) {
+          if (sendFriendAction({ type: 'playCard', instanceId })) setSelectedHandId(null);
+          return;
+        }
         const next = playCard(match, instanceId);
         if (next.log.length > match.log.length || next.log.at(-1) !== match.log.at(-1)) {
           updateMatch(next);
@@ -253,6 +376,11 @@ function App() {
 
   const castSelectedSpell = (targetId?: string, row?: Row, slot?: number) => {
     if (!match || !selectedHand) return false;
+    if (friendRoomRef.current) {
+      const sent = sendFriendAction({ type: 'playCard', instanceId: selectedHand.instanceId, row, slot, targetId });
+      if (sent) { setSelectedHandId(null); setSelectedUnitId(null); setSpellTargetId(null); }
+      return sent;
+    }
     const next = playCard(match, selectedHand.instanceId, row, slot, targetId);
     if (next.log.length === match.log.length && next.log.at(-1) === match.log.at(-1)) {
       toast('그 대상에는 쓸 수 없어', '카드 효과가 허용하는 대상과 빈 칸을 확인해.', 'warn');
@@ -271,6 +399,12 @@ function App() {
     const unit = match.players[side].board[index];
     if (pendingMinionPlay) {
       if (unit && selectedMinionTargets.some((target) => target.instanceId === unit.instanceId)) {
+        if (friendRoomRef.current) {
+          if (sendFriendAction({ type: 'playCard', instanceId: pendingMinionPlay.instanceId, row: pendingMinionPlay.row, slot: pendingMinionPlay.slot, targetId: unit.instanceId })) {
+            setPendingMinionPlay(null); setSelectedHandId(null);
+          }
+          return;
+        }
         const next = playCard(match, pendingMinionPlay.instanceId, pendingMinionPlay.row, pendingMinionPlay.slot, unit.instanceId);
         if (next.log.length > match.log.length || next.log.at(-1) !== match.log.at(-1)) {
           updateMatch(next);
@@ -290,6 +424,10 @@ function App() {
             setPendingMinionPlay({ instanceId: selectedHand.instanceId, row, slot });
             setSelectedHandId(null); setSelectedUnitId(null); setSpellTargetId(null);
             toast('전투의 함성 대상을 골라', '빛나는 테두리의 하수인을 눌러 효과를 정해.', 'good');
+            return;
+          }
+          if (friendRoomRef.current) {
+            if (sendFriendAction({ type: 'playCard', instanceId: selectedHand.instanceId, row, slot })) setSelectedHandId(null);
             return;
           }
           const next = playCard(match, selectedHand.instanceId, row, slot);
@@ -318,21 +456,33 @@ function App() {
       if (selectedUnitId === unit.instanceId) { setSelectedUnitId(null); return; }
       if (selectedUnitId) {
         const legal = selectedTargets.some((t) => t.id === unit.instanceId);
-        if (legal) { updateMatch(attack(match, selectedUnitId, unit.instanceId)); return; }
+        if (legal) {
+          if (friendRoomRef.current) sendFriendAction({ type: 'attack', attackerId: selectedUnitId, targetId: unit.instanceId });
+          else updateMatch(attack(match, selectedUnitId, unit.instanceId));
+          return;
+        }
       }
       if ((unit.summonedTurn !== match.turnNumber || unit.charge) && !unit.attacked && !unit.moved) setSelectedUnitId(unit.instanceId);
       else toast('아직 움직일 수 없어', '소환된 턴이거나 이미 행동을 마친 하수인이야.', 'warn');
     } else if (side === 1 && unit && selectedUnitId) {
-      if (selectedTargets.some((t) => t.id === unit.instanceId)) updateMatch(attack(match, selectedUnitId, unit.instanceId));
+      if (selectedTargets.some((t) => t.id === unit.instanceId)) {
+        if (friendRoomRef.current) sendFriendAction({ type: 'attack', attackerId: selectedUnitId, targetId: unit.instanceId });
+        else updateMatch(attack(match, selectedUnitId, unit.instanceId));
+      }
     } else if (side === 0 && selectedUnitId && !unit) {
       const legal = legalSlots.some((s) => s.row === row && s.slot === slot);
       if (legal && selectedUnitId === spellTargetId) return;
       if (legal && match.players[0].movedThisTurn === false && movementSpellIds.has(selectedCardDef?.id ?? '')) {
+        if (friendRoomRef.current) {
+          if (sendFriendAction({ type: 'playCard', instanceId: selectedHand!.instanceId, row, slot, targetId: spellTargetId! })) setSpellTargetId(null);
+          return;
+        }
         const next = playCard(match, selectedHand!.instanceId, row, slot, spellTargetId!);
         updateMatch(next);
         setProfile((p) => ({ ...p, stats: { ...p.stats, spells: p.stats.spells + 1 } }));
       } else if (legal && selectedUnitId && match.players[0].movedThisTurn === false && !selectedHand) {
-        updateMatch(moveUnit(match, selectedUnitId, row, slot));
+        if (friendRoomRef.current) sendFriendAction({ type: 'move', instanceId: selectedUnitId, row, slot });
+        else updateMatch(moveUnit(match, selectedUnitId, row, slot));
       }
     }
   };
@@ -344,18 +494,23 @@ function App() {
       return;
     }
     if (!selectedUnitId) return;
-    if (selectedTargets.some((t) => t.id === 'hero')) updateMatch(attack(match, selectedUnitId, 'hero'));
+    if (selectedTargets.some((t) => t.id === 'hero')) {
+      if (friendRoomRef.current) sendFriendAction({ type: 'attack', attackerId: selectedUnitId, targetId: 'hero' });
+      else updateMatch(attack(match, selectedUnitId, 'hero'));
+    }
   };
 
   const chooseMode = (mode: 'stable' | 'burst' | 'bank') => {
     if (!match) return;
     if (mode === 'bank' && match.players[0].mana < 1) return;
-    updateMatch(chooseResource(match, mode));
+    if (friendRoomRef.current) sendFriendAction({ type: 'chooseResource', mode });
+    else updateMatch(chooseResource(match, mode));
   };
 
   const endMyTurn = () => {
     if (!match || match.phase !== 'play' || match.active !== 0) return;
-    updateMatch(endTurn(match));
+    if (friendRoomRef.current) sendFriendAction({ type: 'endTurn' });
+    else updateMatch(endTurn(match));
   };
 
   const openTutorial = () => { setTutorialStep(0); setView('tutorial'); };
@@ -443,9 +598,9 @@ function App() {
     const timerPct = timer / 75 * 100;
     return <div className="battle-layout">
       <div className="battle-topbar">
-        <button className="icon-button battle-back" onClick={() => { if (match.phase === 'over') { setMatch(null); setView('home'); } else toast('대전 중이야', '항복은 결과창에서 선택할 수 있어.', 'warn'); }} aria-label="뒤로"> <ArrowLeft size={18} /> </button>
-        <div className="match-title"><span className="live-dot" /> 연습 대전 <span className="turn-chip">{match.turnNumber} 턴</span></div>
-        <div className={`turn-clock ${timer <= 15 ? 'timer-warning' : ''}`}><Timer size={15} /><span>{match.active === 0 ? timer : 'AI'}</span></div>
+        <button className="icon-button battle-back" onClick={() => { if (match.phase === 'over') { if (friendRoomRef.current) { disconnectFriendRoom(); setView('friend'); } else { setMatch(null); setView('home'); } } else toast('대전 중이야', '항복은 결과창에서 선택할 수 있어.', 'warn'); }} aria-label="뒤로"> <ArrowLeft size={18} /> </button>
+        <div className="match-title"><span className="live-dot" /> {friendRoom ? '친선전' : '연습 대전'} <span className="turn-chip">{match.turnNumber} 턴</span></div>
+        <div className={`turn-clock ${timer <= 15 ? 'timer-warning' : ''}`}><Timer size={15} /><span>{match.active === 0 ? timer : friendRoom ? '상대' : 'AI'}</span></div>
       </div>
       <div className="battle-quick-guide" aria-label="전투 화면 읽는 법">
         <div><Heart size={17} /><span><b>체력</b><small>상대 영웅을 0으로 만들면 승리</small></span></div>
@@ -453,9 +608,10 @@ function App() {
         <div><Shield size={17} /><span><b>전열 · 후열</b><small>앞줄은 방어, 뒷줄은 지원</small></span></div>
         <div><Swords size={17} /><span><b>공격력 / 체력</b><small>노란 숫자 / 빨간 숫자</small></span></div>
       </div>
+      {friendRoom && ((match.phase === 'mulligan' && match.mulliganFinished[0]) || (match.active !== 0 && match.phase !== 'over')) && <div className="battle-waiting-banner"><span className="live-dot"/><b>{match.phase === 'mulligan' ? '멀리건을 마쳤어. 친구를 기다리는 중' : match.phase === 'resource' ? `${friendOpponentName || '친구'}가 이번 턴 자원을 고르는 중` : `${friendOpponentName || '친구'}의 차례야`}</b><small>상대가 행동하면 전장이 자동으로 갱신돼.</small></div>}
       <div className="battle-table">
         <div className={`player-strip enemy-strip ${playerHeroTargets ? 'hero-is-target' : ''}`} onClick={clickEnemyHero} role="button" tabIndex={playerHeroTargets ? 0 : -1} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') clickEnemyHero(); }}>
-          <div className="avatar avatar-enemy"><span>?</span></div><div className="hero-copy"><b>기본 AI</b><small>오늘도 카드가 먼저 나감</small></div>
+          <div className="avatar avatar-enemy"><span>{friendRoom ? (friendOpponentName.slice(0, 1) || '친') : '?'}</span></div><div className="hero-copy"><b>{friendRoom ? friendOpponentName || '친구' : '기본 AI'}</b><small>{friendRoom ? '초대 친선전 상대' : '오늘도 카드가 먼저 나감'}</small></div>
           <div className="hero-health"><Heart size={17} fill="currentColor" /><small className="stat-label">체력</small><b>{opponent.health}</b><small>/ 30</small></div>
           <div className="mana-cluster"><small className="stat-label">자원</small><span>{opponent.mana}</span><i>/</i><b>{opponent.maxMana}</b><Zap size={15} /></div>
           <div className="deck-count"><Layers3 size={14} /><span>{opponent.deck.length}</span><small>덱</small></div>
@@ -483,11 +639,11 @@ function App() {
           const playable = match.active === 0 && match.phase === 'play' && cost <= active.mana;
           return <CardFace key={item.instanceId} card={card} size="small" selected={selectedHandId === item.instanceId} disabled={!playable} onClick={() => onHandCard(item.instanceId)} />;
         })}</div>
-        <div className="battle-footer"><div className="turn-progress"><span style={{ width: `${timerPct}%` }} className={timer <= 15 ? 'low-time' : ''} /></div><div className="footer-notes"><span><Shield size={12} /> 전열은 먼저 공격을 받아</span><span><Target size={12} /> 원거리는 후열도 노릴 수 있어</span><span><ArrowRightLeft size={12} /> 이동은 턴마다 한 번</span></div><button className="surrender-button" onClick={() => { setMatch({ ...match, phase: 'over', winner: 'loss', log: [...match.log, '항복했습니다.'] }); }}>항복</button></div>
+        <div className="battle-footer"><div className="turn-progress"><span style={{ width: `${timerPct}%` }} className={timer <= 15 ? 'low-time' : ''} /></div><div className="footer-notes"><span><Shield size={12} /> 전열은 먼저 공격을 받아</span><span><Target size={12} /> 원거리는 후열도 노릴 수 있어</span><span><ArrowRightLeft size={12} /> 이동은 턴마다 한 번</span></div><button className="surrender-button" onClick={() => { if (friendRoomRef.current) sendFriendAction({ type: 'surrender' }); else setMatch({ ...match, phase: 'over', winner: 'loss', log: [...match.log, '항복했습니다.'] }); }}>항복</button></div>
       </div>
-      {match.phase === 'mulligan' && <MulliganModal hand={hand} selected={mulligan} toggle={(i) => setMulligan((s) => s.includes(i) ? s.filter((n) => n !== i) : [...s, i])} onConfirm={handleMulligan} first={match.firstPlayer === 0} />}
+      {match.phase === 'mulligan' && !match.mulliganFinished[0] && <MulliganModal hand={hand} selected={mulligan} toggle={(i) => setMulligan((s) => s.includes(i) ? s.filter((n) => n !== i) : [...s, i])} onConfirm={handleMulligan} first={match.firstPlayer === 0} />}
       {showResource && <ResourceChoice previous={match.players[0].delayedPenalty ? `자원 -${match.players[0].delayedPenalty}` : match.players[0].delayedBonus ? `임시 자원 +${match.players[0].delayedBonus}` : ''} canBank={active.mana >= 1} onChoose={chooseMode} />}
-      {match.phase === 'over' && <div className="modal-backdrop"><div className="result-modal panel"><div className={`result-mark ${match.winner === 'win' ? 'victory' : match.winner === 'draw' ? '' : 'defeat'}`}>{match.winner === 'win' ? <Trophy size={29} /> : match.winner === 'draw' ? <Sparkles size={29} /> : <Swords size={29} />}</div><div className="eyebrow">대전 결과</div><h2>{match.winner === 'win' ? '전장을 지켰다!' : match.winner === 'draw' ? '동시 탈진… 무승부' : '이번 판은 여기까지'}</h2><p>{match.winner === 'win' ? '오늘 첫 승 보너스와 임무 진행도를 확인해봐.' : '덱을 조금 바꾸고 다시 붙어도 좋아.'}</p><div className="result-stats"><span><Heart size={15} /> 내 체력 <b>{active.health}</b></span><span><Heart size={15} /> 상대 체력 <b>{opponent.health}</b></span><span><Timer size={15} /> 진행 <b>{match.turnNumber} 턴</b></span></div><div className="modal-actions"><button className="button button-quiet" onClick={() => { setMatch(null); setView('home'); }}>메뉴로</button><button className="button button-primary" onClick={beginMatch}>다시하기 <RefreshCw size={15} /></button></div></div></div>}
+      {match.phase === 'over' && <div className="modal-backdrop"><div className="result-modal panel"><div className={`result-mark ${match.winner === 'win' ? 'victory' : match.winner === 'draw' ? '' : 'defeat'}`}>{match.winner === 'win' ? <Trophy size={29} /> : match.winner === 'draw' ? <Sparkles size={29} /> : <Swords size={29} />}</div><div className="eyebrow">대전 결과</div><h2>{match.winner === 'win' ? '전장을 지켰다!' : match.winner === 'draw' ? '동시 탈진… 무승부' : '이번 판은 여기까지'}</h2><p>{friendRoom ? '친선전은 골드·임무 보상에 반영되지 않아.' : match.winner === 'win' ? '오늘 첫 승 보너스와 임무 진행도를 확인해봐.' : '덱을 조금 바꾸고 다시 붙어도 좋아.'}</p><div className="result-stats"><span><Heart size={15} /> 내 체력 <b>{active.health}</b></span><span><Heart size={15} /> 상대 체력 <b>{opponent.health}</b></span><span><Timer size={15} /> 진행 <b>{match.turnNumber} 턴</b></span></div><div className="modal-actions"><button className="button button-quiet" onClick={() => { if (friendRoomRef.current) { disconnectFriendRoom(); setView('friend'); } else { setMatch(null); setView('home'); } }}>메뉴로</button><button className="button button-primary" onClick={() => { if (friendRoomRef.current) { disconnectFriendRoom(); setView('friend'); } else beginMatch(); }}>{friendRoom ? '대기실로' : '다시하기'} <RefreshCw size={15} /></button></div></div></div>}
     </div>;
   };
 
@@ -495,7 +651,7 @@ function App() {
     <div className="home-hero panel">
       <div className="hero-glow glow-left"/><div className="hero-glow glow-right"/>
       <div className="hero-text"><div className="eyebrow"><Sparkles size={14} /> PROJECT 04 · FRIENDS & FANTASY</div><h1>별빛 결투장에<br/><em>초대장이 도착했다.</em></h1><p>전열을 세우고, 후열을 꾸리고, 이번 턴의 자원 계획을 고르자.<br/>이상한 친구들과 더 이상한 생물들이 네 명령만 기다리고 있어.</p><div className="hero-actions"><button className="button button-primary button-large" onClick={beginMatch}><Swords size={18} /> 연습 대전 <span className="button-sub">AI와 한 판</span></button><button className="button button-glass" onClick={() => setView('friend')}><Users size={17} /> 친구 초대</button></div><div className="hero-tags"><span><Shield size={12}/> 전열·후열 전술</span><span><Zap size={12}/> 매 턴 자원 선택</span><span><WandSparkles size={12}/> 카드 변형</span></div></div>
-      <div className="hero-art" aria-hidden="true"><div className="hero-sigil"><span className="sigil-ring ring-outer"/><span className="sigil-ring ring-inner"/><div className="sigil-center"><Swords size={72} strokeWidth={1.15}/></div><span className="sigil-star star-a">✦</span><span className="sigil-star star-b">✦</span><span className="sigil-star star-c">◇</span></div><div className="float-card float-one"><div className="float-mana">3</div><span>진격의<br/>병문</span><b>2 / 5</b></div><div className="float-card float-two"><div className="float-mana">4</div><span>야시장<br/>약초상</span><b>2 / 3</b></div><div className="hero-art-caption">아직 턴 종료 누르지 마. 방금 생각난 콤보 있음.</div></div>
+      <div className="hero-art" aria-hidden="true"><img className="hero-illustration" src="/pro-4/images/friend-duel-arena.webp" alt="" /></div>
       <div className="hero-index">01 <span>/</span> 04</div>
     </div>
     <section className="home-guide panel" aria-labelledby="home-guide-title">
@@ -548,7 +704,19 @@ function App() {
 
   const renderMissions = () => <div className="content-page missions-page"><div className="page-heading"><div><div className="eyebrow">QUEST BOARD · KEEP IT WEIRD</div><h1>임무 게시판</h1><p>완료 후 직접 보상을 받아. 골드와 조각은 모두 무료 플레이 진행으로만 모아.</p></div><div className="quest-stamp"><ScrollText size={20}/><b>오늘의<br/>기록</b></div></div><div className="mission-columns">{(['daily','weekly'] as const).map((period)=><section className="mission-column panel" key={period}><div className="panel-heading"><div><div className="eyebrow">{period==='daily'?'DAILY CONTRACTS':'WEEKLY CONTRACTS'}</div><h2>{period==='daily'?'일일 임무':'주간 임무'}</h2></div><span className="reset-chip">{period==='daily'?'매일 초기화':'매주 초기화'}</span></div><div className="mission-list">{(period==='daily'?profile.dailyMissions:profile.weeklyMissions).map((m)=><MissionRow key={m.id} mission={m} onClaim={()=>claimMission(period,m.id)}/>)}</div>{period==='daily'&&<div className="daily-bonus"><Sparkles size={14}/> 일일 임무 3개 모두 수령하면 보너스 <b>+20 골드</b></div>}</section>)}</div></div>;
 
-  const renderFriend = () => <div className="content-page friend-page"><div className="page-heading"><div><div className="eyebrow">FRIENDLY DUEL · INVITE-ONLY</div><h1>친선전 대기실</h1><p>초대 코드로 친구와 붙는 모드야. 현재 원격 전투 서버가 연결되지 않아 아직 대전 방을 만들거나 참여할 수 없어.</p></div><div className="friend-emblem"><Users size={27}/></div></div><div className="friend-unavailable panel"><div className="unavailable-orbit"><Users size={35}/><span>✦</span></div><div className="unavailable-copy"><span className="status-pill status-offline"><span/> 서버 미연결</span><h2>초대 코드는 서버가 붙은 뒤에 열려.</h2><p>가짜 방 코드나 로컬에서만 통하는 초대 코드는 만들지 않았어. 서버를 배포하면 여기서 방 생성, 코드 참여, 재접속을 지원하도록 확장하면 돼.</p><div className="unavailable-checks"><span><Check size={13}/> 이 빌드는 AI 연습 대전으로 플레이 가능</span><span><LockKeyhole size={13}/> 코드 입력 UI는 서버 없이 동작하는 척하지 않음</span><span><ArrowRightLeft size={13}/> 저장소 연결 뒤 온라인 서버 설정 필요</span></div><button className="button button-quiet" onClick={beginMatch}><Swords size={15}/> 연습 대전으로 이동</button></div></div><div className="friend-footnote"><HelpCircle size={15}/><span>원격 친선전을 활성화하려면 WebSocket 서버와 공개 HTTPS/WSS 엔드포인트가 필요해. 현재 실행 환경에는 서버 호스팅용 클라우드 컴퓨터가 등록돼 있지 않아.</span></div></div>;
+  const friendStatusLabel = friendStatus === 'connecting' ? '서버에 접속 중' : friendStatus === 'waiting' ? '친구 참가 대기 중' : friendStatus === 'playing' ? '친선전 연결됨' : friendStatus === 'reconnecting' ? '연결 복구 중' : friendStatus === 'error' ? '연결을 확인해줘' : '초대 코드로 비공개 대전';
+  const renderFriend = () => <div className="content-page friend-page">
+    <section className="friend-hero panel">
+      <img className="friend-hero-image" src="/pro-4/images/friend-duel-arena.webp" alt="수정빛 결투장이 펼쳐진 밤의 성채" />
+      <div className="friend-hero-copy"><div className="eyebrow"><Users size={15}/> FRIENDLY DUEL · 초대 전용</div><h1>친구와 한 판,<br/><em>별빛 결투장에서.</em></h1><p>방을 만들고 코드를 공유하거나, 친구가 보낸 코드로 바로 합류해. 각자 고른 30장 덱으로 실시간 대전을 시작해.</p></div>
+      {friendRoom && <aside className="friend-room-card"><div className={`status-pill ${friendStatus === 'reconnecting' ? 'status-offline' : ''}`}><span/>{friendStatusLabel}</div><small>친구에게 보낼 초대 코드</small><strong className="friend-room-code">{friendRoom.roomCode}</strong><div className="friend-room-actions"><button className="button button-primary" onClick={copyFriendCode}><Check size={15}/> 코드 복사</button><button className="button button-quiet" onClick={() => { disconnectFriendRoom(); toast('대기실에서 나왔어.'); }}>나가기</button></div><p>{friendOpponentName ? `${friendOpponentName} 님과 연결됐어.` : '친구가 코드를 입력하면 같은 방에서 대전이 시작돼.'}</p></aside>}
+    </section>
+    {!friendRoom && <div className="friend-actions-grid">
+      <section className="friend-action-card panel"><div className="friend-step-number">01</div><div className="eyebrow">HOST A DUEL</div><h2>방 만들기</h2><p>현재 선택한 덱으로 초대 코드를 발급해. 친구 한 명이 참여하면 대전이 시작돼.</p><div className="friend-selected-deck"><BookOpen size={17}/><span><b>{activeDeck.name}</b><small>{activeDeck.cardIds.length}/30장 · 내 친선전 덱</small></span><button className="text-link" onClick={() => setView('deck')}>덱 바꾸기 <ChevronRight size={13}/></button></div><button className="button button-primary friend-action-button" onClick={createFriendRoom}><Swords size={17}/> 친선전 방 만들기 <ArrowRightLeft size={15}/></button></section>
+      <section className="friend-action-card panel"><div className="friend-step-number">02</div><div className="eyebrow">JOIN A DUEL</div><h2>초대 코드로 참여</h2><p>친구가 만든 8자리 코드를 입력해. 같은 덱 조건을 확인한 뒤 방에 연결할게.</p><label className="friend-code-label" htmlFor="friend-room-code">초대 코드</label><div className="friend-join-form"><input id="friend-room-code" autoComplete="off" maxLength={8} placeholder="예: 7K3M9Q2A" value={friendCode} onChange={(event) => setFriendCode(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8))} onKeyDown={(event) => { if (event.key === 'Enter') joinFriendRoom(); }} /><button className="button button-primary" onClick={joinFriendRoom} disabled={friendCode.replace(/[^A-Z0-9]/g, '').length !== 8}>참여하기 <ChevronRight size={16}/></button></div></section>
+    </div>}
+    <div className="friend-info-row"><div><Shield size={17}/><span><b>초대 전용</b><small>코드를 아는 친구만 입장</small></span></div><div><LockKeyhole size={17}/><span><b>서버 판정</b><small>카드·공격 행동을 서버가 검증</small></span></div><div><HelpCircle size={17}/><span><b>친선전은 보상 제외</b><small>연습 대전 보상과 분리</small></span></div></div>
+  </div>;
 
   const renderTutorial = () => {
     const steps = [
