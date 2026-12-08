@@ -447,11 +447,17 @@ function App() {
         <div className="match-title"><span className="live-dot" /> 연습 대전 <span className="turn-chip">{match.turnNumber} 턴</span></div>
         <div className={`turn-clock ${timer <= 15 ? 'timer-warning' : ''}`}><Timer size={15} /><span>{match.active === 0 ? timer : 'AI'}</span></div>
       </div>
+      <div className="battle-quick-guide" aria-label="전투 화면 읽는 법">
+        <div><Heart size={17} /><span><b>체력</b><small>상대 영웅을 0으로 만들면 승리</small></span></div>
+        <div><Zap size={17} /><span><b>자원</b><small>카드 비용만큼 사용해 카드를 내기</small></span></div>
+        <div><Shield size={17} /><span><b>전열 · 후열</b><small>앞줄은 방어, 뒷줄은 지원</small></span></div>
+        <div><Swords size={17} /><span><b>공격력 / 체력</b><small>노란 숫자 / 빨간 숫자</small></span></div>
+      </div>
       <div className="battle-table">
         <div className={`player-strip enemy-strip ${playerHeroTargets ? 'hero-is-target' : ''}`} onClick={clickEnemyHero} role="button" tabIndex={playerHeroTargets ? 0 : -1} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') clickEnemyHero(); }}>
           <div className="avatar avatar-enemy"><span>?</span></div><div className="hero-copy"><b>기본 AI</b><small>오늘도 카드가 먼저 나감</small></div>
-          <div className="hero-health"><Heart size={16} fill="currentColor" /><b>{opponent.health}</b><small>/ 30</small></div>
-          <div className="mana-cluster"><span>{opponent.mana}</span><i>/</i><b>{opponent.maxMana}</b><Zap size={14} /></div>
+          <div className="hero-health"><Heart size={17} fill="currentColor" /><small className="stat-label">체력</small><b>{opponent.health}</b><small>/ 30</small></div>
+          <div className="mana-cluster"><small className="stat-label">자원</small><span>{opponent.mana}</span><i>/</i><b>{opponent.maxMana}</b><Zap size={15} /></div>
           <div className="deck-count"><Layers3 size={14} /><span>{opponent.deck.length}</span><small>덱</small></div>
           <div className="back-cards">{Array.from({ length: Math.min(5, opponent.hand.length) }, (_, i) => <span key={i} className="mini-card-back">✦</span>)}<small>손패 {opponent.hand.length}</small></div>
         </div>
@@ -462,14 +468,14 @@ function App() {
         {renderBoard(0, 'back')}
         <div className="player-strip self-strip">
           <div className="avatar avatar-self"><span>나</span></div><div className="hero-copy"><b>{profile.playerName}</b><small>견습 모험가</small></div>
-          <div className="hero-health"><Heart size={16} fill="currentColor" /><b>{active.health}</b><small>/ 30</small></div>
-          <div className="mana-cluster"><span>{active.mana}</span><i>/</i><b>{active.maxMana}</b><Zap size={14} /></div>
+          <div className="hero-health"><Heart size={17} fill="currentColor" /><small className="stat-label">체력</small><b>{active.health}</b><small>/ 30</small></div>
+          <div className="mana-cluster"><small className="stat-label">자원</small><span>{active.mana}</span><i>/</i><b>{active.maxMana}</b><Zap size={15} /></div>
           <div className="deck-count"><Layers3 size={14} /><span>{active.deck.length}</span><small>덱</small></div>
           <button className="end-turn-button" onClick={endMyTurn} disabled={match.active !== 0 || match.phase !== 'play'}>턴 종료 <ChevronRight size={16} /></button>
         </div>
       </div>
       <div className="battle-bottom">
-        <div className="hand-header"><div><span className="eyebrow">내 손패</span><b>{hand.length} <small>/ 10</small></b></div><div className="hand-hint">{pendingMinionDef ? `${pendingMinionDef.name} · 전투의 함성 대상을 선택` : selectedCardDef ? `${selectedCardDef.name} · ${selectedCardDef.type === 'minion' ? '놓을 칸을 선택' : '대상을 선택'}` : '카드를 골라 전장에 내려놓아'}</div><div className="battle-log">{match.log.slice(-1)[0] ?? '첫 수를 기다리는 중…'}</div></div>
+        <div className="hand-header"><div><span className="eyebrow">내 손패</span><b>{hand.length} <small>/ 10</small></b></div><div className="hand-hint">{pendingMinionDef ? `${pendingMinionDef.name} · 반짝이는 테두리의 대상을 선택` : selectedCardDef ? `${selectedCardDef.name} · ${selectedCardDef.type === 'minion' ? '내 전장의 빛나는 빈칸에 놓기' : '밝게 표시된 대상 선택'}` : '카드를 누르고, 빛나는 칸이나 대상을 선택해'}</div><div className="battle-log">{match.log.slice(-1)[0] ?? '첫 수를 기다리는 중…'}</div></div>
         <div className="hand-row">{hand.map((item) => {
           const card = profileCard(item.cardId);
           if (!card) return null;
@@ -492,6 +498,15 @@ function App() {
       <div className="hero-art" aria-hidden="true"><div className="hero-sigil"><span className="sigil-ring ring-outer"/><span className="sigil-ring ring-inner"/><div className="sigil-center"><Swords size={72} strokeWidth={1.15}/></div><span className="sigil-star star-a">✦</span><span className="sigil-star star-b">✦</span><span className="sigil-star star-c">◇</span></div><div className="float-card float-one"><div className="float-mana">3</div><span>진격의<br/>병문</span><b>2 / 5</b></div><div className="float-card float-two"><div className="float-mana">4</div><span>야시장<br/>약초상</span><b>2 / 3</b></div><div className="hero-art-caption">아직 턴 종료 누르지 마. 방금 생각난 콤보 있음.</div></div>
       <div className="hero-index">01 <span>/</span> 04</div>
     </div>
+    <section className="home-guide panel" aria-labelledby="home-guide-title">
+      <div className="home-guide-heading"><div><div className="eyebrow"><HelpCircle size={15} /> QUICK GUIDE · 처음이라면</div><h2 id="home-guide-title">이 네 가지만 알면 바로 시작할 수 있어</h2></div><button className="button button-quiet" onClick={openTutorial}>자세한 규칙 <ChevronRight size={15} /></button></div>
+      <div className="home-guide-grid">
+        <div className="home-guide-item"><span className="guide-icon guide-win"><Heart size={20} /></span><span><b>승리 목표</b><small>카드로 상대 영웅의 체력을 0으로 만들기</small></span></div>
+        <div className="home-guide-item"><span className="guide-icon guide-resource"><Zap size={20} /></span><span><b>자원과 카드</b><small>파란 숫자는 비용. 매 턴 자원 계획을 고른 뒤 카드를 내기</small></span></div>
+        <div className="home-guide-item"><span className="guide-icon guide-lines"><Shield size={20} /></span><span><b>전열과 후열</b><small>전열은 먼저 맞고, 후열은 안전하게 지원하기</small></span></div>
+        <div className="home-guide-item"><span className="guide-icon guide-stats"><Swords size={20} /></span><span><b>하수인 숫자</b><small>노란 숫자는 공격력, 빨간 숫자는 남은 체력</small></span></div>
+      </div>
+    </section>
     <div className="home-lower">
       <div className="panel battle-card"><div className="panel-heading"><div><div className="eyebrow">PLAY · 01</div><h2>첫 원정대를 출격시켜</h2></div><span className="status-pill"><span/> 덱 준비 완료</span></div><p>기본 덱은 전열 방어, 후열 지원, 단일 제거를 익히도록 구성됐어. 한 판 하고 나면 팩을 열 골드와 임무 진행도가 기다려.</p><div className="deck-preview">{activeDeck.cardIds.slice(0, 8).map((id, i) => { const c = profileCard(id)!; return <div key={`${id}-${i}`} className={`preview-chip ${rarityCss(c.rarity)}`} title={c.name}><span>{c.cost}</span>{c.name}</div>; })}<button className="text-link" onClick={() => setView('deck')}>덱 보기 <ChevronRight size={13}/></button></div><div className="battle-card-bottom"><span>{activeDeck.cardIds.length}/30장</span><span>평균 비용 {(activeDeck.cardIds.reduce((n, id) => n + (profileCard(id)?.cost ?? 0), 0) / Math.max(1, activeDeck.cardIds.length)).toFixed(1)}</span><button className="button button-small button-primary" onClick={beginMatch}>출격 <ArrowRightLeft size={14}/></button></div></div>
       <div className="panel daily-card"><div className="panel-heading"><div><div className="eyebrow">TODAY · 보상</div><h2>오늘의 임무</h2></div><button className="circle-button" onClick={() => setView('missions')}><ChevronRight size={15}/></button></div>{profile.dailyMissions.slice(0, 2).map((m) => <div className="mission-line" key={m.id}><span className={`mission-check ${m.progress >= m.goal ? 'complete' : ''}`}>{m.progress >= m.goal ? <Check size={12}/> : null}</span><div><b>{m.title}</b><small>{m.progress}/{m.goal} 완료</small></div><em><Coins size={12}/>{m.gold}</em></div>)}<button className="daily-claim" onClick={() => setView('missions')}>보상 확인 <ArrowRightLeft size={13}/></button></div>
