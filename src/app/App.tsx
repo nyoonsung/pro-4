@@ -53,11 +53,11 @@ function ArtPlate({ card, compact = false }: { card: CardDef; compact?: boolean 
   </div>;
 }
 
-function CardFace({ card, onClick, selected = false, disabled = false, size = 'normal', owned }: {
-  card: CardDef; onClick?: () => void; selected?: boolean; disabled?: boolean; size?: 'normal' | 'small' | 'detail'; owned?: number;
+function CardFace({ card, onClick, selected = false, disabled = false, size = 'normal', owned, costOverride }: {
+  card: CardDef; onClick?: () => void; selected?: boolean; disabled?: boolean; size?: 'normal' | 'small' | 'detail'; owned?: number; costOverride?: number;
 }) {
   return <button type="button" className={`card-face ${size === 'small' ? 'card-small' : ''} ${size === 'detail' ? 'card-detail' : ''} ${selected ? 'selected' : ''} ${disabled ? 'disabled' : ''} ${rarityCss(card.rarity)}`} onClick={onClick} disabled={disabled}>
-    <div className="card-cost">{card.cost}</div>
+    <div className="card-cost">{costOverride ?? card.cost}</div>
     <div className="card-rarity-line"><span className="rarity-mark">{card.rarity === 'legendary' ? '◆' : card.rarity === 'epic' ? '✦' : card.rarity === 'rare' ? '◇' : '•'}</span><span>{rarityLabel[card.rarity]}</span></div>
     <ArtPlate card={card} compact={size === 'small'} />
     <div className="card-title">{card.name}</div>
@@ -97,6 +97,7 @@ function UnitToken({ unit, selected, canAct, onClick, isTarget }: { unit: Unit; 
     <div className="unit-art"><ArtPlate card={card} compact /></div>
     {unit.taunt && <span className="unit-keyword"><Shield size={11} /> 도발</span>}
     {unit.ranged && <span className="unit-keyword ranged"><Target size={11} /> 원거리</span>}
+    {canAct && <span className="unit-action-tag">공격 가능</span>}
     {unit.shield && <span className="unit-shield"><Shield size={13} fill="currentColor" /></span>}
     <strong className="unit-name">{card.name}</strong>
     <span className="unit-attack">{unit.attack}</span><span className={`unit-health ${hp <= 2 ? 'low-health' : ''}`}>{hp}</span>
@@ -587,7 +588,7 @@ function App() {
         const isMoveTarget = side === 0 && selectedUnitId && !selectedHand && legalSlots.some((s) => s.row === row && s.slot === index % 3);
         const isSpellMove = side === 0 && spellTargetId && movementSpellIds.has(selectedCardDef?.id ?? '') && legalSlots.some((s) => s.row === row && s.slot === index % 3);
         return <div key={`${side}-${index}`} className={`board-slot ${unit ? 'occupied' : 'empty'} ${isLegalPlaySlot || isMoveTarget || isSpellMove ? 'slot-legal' : ''} ${isPendingPlaySlot ? 'slot-pending' : ''} ${row === 'front' ? 'front-slot' : 'back-slot'}`} onClick={() => clickBoardSlot(side, row, index % 3)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') clickBoardSlot(side, row, index % 3); }}>
-          {unit ? <UnitToken unit={unit} selected={selectedUnitId === unit.instanceId} canAct={side === 0 && match?.active === 0 && match.phase === 'play' && !unit.attacked && !unit.moved && unit.cannotAttackBeforeTurn !== match.turnNumber && (unit.summonedTurn !== match.turnNumber || unit.charge)} onClick={() => clickBoardSlot(side, row, index % 3)} isTarget={selectedTargets.some((t) => t.id === unit.instanceId) || selectedMinionTargets.some((t) => t.instanceId === unit.instanceId)} /> : <div className="slot-marker"><span>{isLegalPlaySlot ? <Plus size={16} /> : isMoveTarget || isSpellMove ? <ArrowRightLeft size={15} /> : <Sparkles size={12} />}</span></div>}
+          {unit ? <UnitToken unit={unit} selected={selectedUnitId === unit.instanceId} canAct={side === 0 && match?.active === 0 && match.phase === 'play' && !unit.attacked && !unit.moved && unit.cannotAttackBeforeTurn !== match.turnNumber && (unit.summonedTurn !== match.turnNumber || unit.charge)} onClick={() => clickBoardSlot(side, row, index % 3)} isTarget={selectedTargets.some((t) => t.id === unit.instanceId) || selectedMinionTargets.some((t) => t.instanceId === unit.instanceId)} /> : <div className="slot-marker"><span>{isLegalPlaySlot ? <Plus size={16} /> : isMoveTarget || isSpellMove ? <ArrowRightLeft size={15} /> : <Sparkles size={12} />}</span>{isLegalPlaySlot && <small>소환 위치</small>}{(isMoveTarget || isSpellMove) && <small>이동 위치</small>}</div>}
         </div>;
       })}</div>
     </div>;
@@ -596,18 +597,31 @@ function App() {
   const renderBattle = () => {
     if (!match || !active || !opponent) return null;
     const timerPct = timer / 75 * 100;
+    const actionPrompt = match.phase === 'mulligan'
+      ? match.mulliganFinished[0] ? ['시작 준비 완료', '상대가 시작 카드를 고르는 중이야.'] : ['바꿀 카드를 골라', '바꾸고 싶은 카드를 누른 뒤 선택 완료를 눌러.']
+      : match.phase === 'resource' && match.active === 0 ? ['이번 턴 자원 계획 선택', '안정 운용·몰아쓰기·비축 중 하나를 골라 턴을 시작해.']
+      : match.phase === 'over' ? ['대전이 끝났어', '결과를 확인하고 메뉴나 다시하기를 선택해.']
+      : match.active !== 0 ? ['상대 차례', '상대의 행동이 끝나면 전장이 자동으로 갱신돼.']
+      : pendingMinionDef ? ['전투의 함성 대상 선택', '빛나는 테두리의 하수인을 눌러 효과 대상을 정해.']
+      : selectedCardDef?.type === 'minion' ? ['소환 위치 선택', '내 전장의 빛나는 빈칸을 눌러 하수인을 배치해.']
+      : selectedCardDef?.type === 'spell' ? ['주문 대상 선택', movementSpellIds.has(selectedCardDef.id) ? spellTargetId ? '반대 줄의 빛나는 빈칸을 눌러 이동을 마쳐.' : '이동시킬 아군을 누른 뒤, 반대 줄의 빛나는 빈칸을 눌러.' : spellFriendlyIds.has(selectedCardDef.id) ? '빛나는 아군 하수인을 눌러 회복·강화 효과를 적용해.' : spellHeroTargetIds.has(selectedCardDef.id) ? '빛나는 적 하수인이나 적 영웅을 눌러.' : '빛나는 적 하수인을 눌러 주문 효과를 적용해.']
+      : selectedMinion ? ['공격 또는 이동 선택', '빛나는 적을 눌러 공격하거나, 한 번만 전열·후열을 바꿔.']
+      : ['카드를 내거나 공격해', '손패에서 카드를 고르거나 초록 테두리의 내 하수인으로 공격해.'];
+    const effectCard = selectedCardDef ?? pendingMinionDef ?? (selectedMinion ? getUnitCard(selectedMinion) as CardDef | undefined : undefined);
+    const effectCost = effectCard?.type === 'spell' && selectedCardDef && effectCard.id !== 'TOKEN_COIN'
+      ? Math.max(1, effectCard.cost - active.nextSpellDiscount) : effectCard?.cost ?? 0;
+    const effectAttack = selectedMinion && !selectedCardDef ? selectedMinion.attack : effectCard?.attack;
+    const effectHealth = selectedMinion && !selectedCardDef ? Math.max(0, selectedMinion.maxHealth - selectedMinion.damage) : effectCard?.health;
     return <div className="battle-layout">
       <div className="battle-topbar">
         <button className="icon-button battle-back" onClick={() => { if (match.phase === 'over') { if (friendRoomRef.current) { disconnectFriendRoom(); setView('friend'); } else { setMatch(null); setView('home'); } } else toast('대전 중이야', '항복은 결과창에서 선택할 수 있어.', 'warn'); }} aria-label="뒤로"> <ArrowLeft size={18} /> </button>
         <div className="match-title"><span className="live-dot" /> {friendRoom ? '친선전' : '연습 대전'} <span className="turn-chip">{match.turnNumber} 턴</span></div>
         <div className={`turn-clock ${timer <= 15 ? 'timer-warning' : ''}`}><Timer size={15} /><span>{match.active === 0 ? timer : friendRoom ? '상대' : 'AI'}</span></div>
       </div>
-      <div className="battle-quick-guide" aria-label="전투 화면 읽는 법">
-        <div><Heart size={17} /><span><b>체력</b><small>상대 영웅을 0으로 만들면 승리</small></span></div>
-        <div><Zap size={17} /><span><b>자원</b><small>카드 비용만큼 사용해 카드를 내기</small></span></div>
-        <div><Shield size={17} /><span><b>전열 · 후열</b><small>앞줄은 방어, 뒷줄은 지원</small></span></div>
-        <div><Swords size={17} /><span><b>공격력 / 체력</b><small>노란 숫자 / 빨간 숫자</small></span></div>
-      </div>
+      <section className={`battle-quick-guide ${effectCard ? 'has-effect-preview' : ''}`} aria-label="현재 할 일과 카드 효과" role="status">
+        <div className="battle-action-summary"><span className="battle-action-icon"><Target size={19}/></span><div><small>지금 할 일</small><b>{actionPrompt[0]}</b><p>{actionPrompt[1]}</p></div></div>
+        {effectCard ? <div className="battle-effect-preview"><span className="effect-cost">{effectCost}</span><div className="effect-copy"><small>{pendingMinionDef ? '전투의 함성 대상 선택 중 · 카드 효과' : selectedCardDef ? '선택한 카드 · 효과' : '선택한 하수인 · 카드 효과'}</small><b>{effectCard.name}</b><p>{effectCard.rulesText}</p></div>{effectCard.type === 'minion' && <div className="effect-stats"><span>{effectAttack ?? '—'}</span><small>공격</small><i>·</i><b>{effectHealth ?? '—'}</b><small>체력</small></div>}</div> : <div className="battle-rule-key"><span><Heart size={15}/> 상대 체력 0 = 승리</span><span><i className="key-ready"/> 초록 테두리 = 공격 가능</span><span><i className="key-place"/> 빛나는 칸 = 배치 위치</span></div>}
+      </section>
       {friendRoom && ((match.phase === 'mulligan' && match.mulliganFinished[0]) || (match.active !== 0 && match.phase !== 'over')) && <div className="battle-waiting-banner"><span className="live-dot"/><b>{match.phase === 'mulligan' ? '멀리건을 마쳤어. 친구를 기다리는 중' : match.phase === 'resource' ? `${friendOpponentName || '친구'}가 이번 턴 자원을 고르는 중` : `${friendOpponentName || '친구'}의 차례야`}</b><small>상대가 행동하면 전장이 자동으로 갱신돼.</small></div>}
       <div className="battle-table">
         <div className={`player-strip enemy-strip ${playerHeroTargets ? 'hero-is-target' : ''}`} onClick={clickEnemyHero} role="button" tabIndex={playerHeroTargets ? 0 : -1} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') clickEnemyHero(); }}>
@@ -631,13 +645,13 @@ function App() {
         </div>
       </div>
       <div className="battle-bottom">
-        <div className="hand-header"><div><span className="eyebrow">내 손패</span><b>{hand.length} <small>/ 10</small></b></div><div className="hand-hint">{pendingMinionDef ? `${pendingMinionDef.name} · 반짝이는 테두리의 대상을 선택` : selectedCardDef ? `${selectedCardDef.name} · ${selectedCardDef.type === 'minion' ? '내 전장의 빛나는 빈칸에 놓기' : '밝게 표시된 대상 선택'}` : '카드를 누르고, 빛나는 칸이나 대상을 선택해'}</div><div className="battle-log">{match.log.slice(-1)[0] ?? '첫 수를 기다리는 중…'}</div></div>
+        <div className="hand-header"><div><span className="eyebrow">내 손패</span><b>{hand.length} <small>/ 10</small></b></div><div className="hand-hint">카드를 고르면 위에 효과 전문이 표시돼 · 비용보다 자원이 부족한 카드는 낼 수 없어</div><div className="battle-log"><Sparkles size={13}/>{match.log.slice(-1)[0] ?? '첫 수를 기다리는 중…'}</div></div>
         <div className="hand-row">{hand.map((item) => {
           const card = profileCard(item.cardId);
           if (!card) return null;
           const cost = card.type === 'spell' && card.id !== 'TOKEN_COIN' ? Math.max(1, card.cost - active.nextSpellDiscount) : card.cost;
           const playable = match.active === 0 && match.phase === 'play' && cost <= active.mana;
-          return <CardFace key={item.instanceId} card={card} size="small" selected={selectedHandId === item.instanceId} disabled={!playable} onClick={() => onHandCard(item.instanceId)} />;
+          return <CardFace key={item.instanceId} card={card} size="small" costOverride={cost} selected={selectedHandId === item.instanceId} disabled={!playable} onClick={() => onHandCard(item.instanceId)} />;
         })}</div>
         <div className="battle-footer"><div className="turn-progress"><span style={{ width: `${timerPct}%` }} className={timer <= 15 ? 'low-time' : ''} /></div><div className="footer-notes"><span><Shield size={12} /> 전열은 먼저 공격을 받아</span><span><Target size={12} /> 원거리는 후열도 노릴 수 있어</span><span><ArrowRightLeft size={12} /> 이동은 턴마다 한 번</span></div><button className="surrender-button" onClick={() => { if (friendRoomRef.current) sendFriendAction({ type: 'surrender' }); else setMatch({ ...match, phase: 'over', winner: 'loss', log: [...match.log, '항복했습니다.'] }); }}>항복</button></div>
       </div>
